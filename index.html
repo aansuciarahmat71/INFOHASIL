@@ -30,6 +30,14 @@
   .catatan { background:#FEF3F2; border:1px solid #FDA29B; color:#7A271A; border-radius:9px; padding:11px 13px; font-size:13.5px; line-height:1.5; margin-top:12px; }
   .baik { background:#ECFDF3; border:1px solid #6CE9A6; color:#054F31; }
   .kecil { font-size:11.5px; color:#94A3B8; text-align:center; margin-top:10px; }
+  .tbl { width:100%; border-collapse:collapse; margin-top:6px; }
+  .tbl th { font-size:11.5px; color:#64748B; text-align:center; padding:6px 3px; border-bottom:1.5px solid #E2E8F0; }
+  .tbl th.nm { text-align:left; }
+  .tbl td { padding:9px 3px; border-bottom:1px solid #EEF2F7; font-size:13.5px; text-align:center; vertical-align:middle; }
+  .tbl td.nm { text-align:left; font-weight:700; width:34%; line-height:1.35; }
+  .tbl td.rk { font-weight:800; }
+  .tbl .lbl { display:block; font-size:10.5px; font-weight:400; color:#64748B; margin-top:2px; }
+  .tbl .mrh { color:#B42318; } .tbl .hjo { color:#067647; }
 </style>
 </head>
 <body>
@@ -72,8 +80,72 @@
     var p = document.createElement('div'); p.className = 'pct'; p.textContent = persen(s) + '% (' + s.b + ' dari ' + s.t + ' soal benar)'; b.appendChild(p);
     return b;
   }
+  function fmt(x) { return String(x).split('.').join(','); }
+  function namaStatus(k) { return k === 'T' ? 'Tuntas' : (k === 'R' ? 'Tuntas setelah remedial' : (k === 'B' ? 'Belum tuntas' : (k === 'N' ? 'Tidak wajib remedial' : (k === 'O' ? 'Boleh remedial' : 'Perlu remedial')))); }
+  function lulusSub(s) { return s.k === 'T' || s.k === 'R'; }
+  function warnaSub(s) { return lulusSub(s) ? '#067647' : (s.k === 'N' || s.k === 'O' ? '#B26A00' : '#B42318'); }
+  function latarSub(s) { return lulusSub(s) ? '#ECFDF3' : (s.k === 'N' || s.k === 'O' ? '#FFF6E5' : '#FEF3F2'); }
+  function catatanRem(d) {
+    var ada = { M: 0, B: 0, O: 0 };
+    d.subs.forEach(function (s) { if (s.k === 'M') ada.M++; if (s.k === 'B') ada.B++; if (s.k === 'O') ada.O++; });
+    var tambah = d.dibatasi ? ' Nilai akhir bagi yang mengikuti remedial dibatasi maksimal ' + fmt(d.maks) + '.' : '';
+    if (!d.wajib && d.batasTotal > 0 && ada.O > 0) return { baik: true, teks: 'Nilai total Anda ' + d.skor + ' sudah mencapai batas ' + d.batasTotal + ', jadi tidak wajib remedial. Namun Anda diberi kesempatan mengikuti remedial untuk submateri berwarna oranye guna memperbaiki nilai' + (d.maks > 0 ? ' (nilai akhir maksimal ' + fmt(d.maks) + ')' : '') + '. Nilai Anda tidak akan turun.' };
+    if (!d.wajib && d.batasTotal > 0 && ada.B === 0 && !d.subs.some(function (s) { return s.k === 'R'; })) return { baik: true, teks: 'Nilai total Anda ' + d.skor + ' sudah mencapai batas ' + d.batasTotal + ', sehingga tidak wajib remedial. Nilai Anda dipertahankan.' };
+    if (ada.M > 0) return { baik: false, teks: 'Anda wajib mengikuti remedial untuk submateri yang berwarna merah. Sebelum remedial dikerjakan, kolom Rekapan masih sama dengan nilai tes awal.' };
+    if (ada.B > 0) return { baik: false, teks: 'Remedial sudah dikerjakan, tetapi masih ada submateri yang belum tuntas. Pelajari lagi submateri berwarna merah.' + tambah };
+    return { baik: true, teks: 'Semua submateri sudah tuntas. Pertahankan!' + tambah };
+  }
+  function nilaiRem(d) {
+    var akhir = d.lengkap && d.skorAkhir !== null && d.skorAkhir !== undefined;
+    return {
+      angka: akhir ? fmt(d.skorAkhir) : (d.skor === null ? '-' : String(d.skor)),
+      judul: akhir ? 'Nilai akhir' : 'Nilai tes awal',
+      baris: 'Tes awal ' + (d.skor === null ? '-' : d.skor) + (akhir ? '  |  Akhir ' + fmt(d.skorAkhir) : '  |  Akhir: menunggu remedial')
+    };
+  }
+  function tampilkanRem(d) {
+    var a = el('hasilArea'); a.innerHTML = '';
+    var k = document.createElement('div'); k.className = 'kartu';
+    var h = document.createElement('h1'); h.textContent = d.nama; k.appendChild(h);
+    var sb = document.createElement('p'); sb.className = 'sub'; sb.textContent = 'Kelas ' + (d.kelas || '-') + ' | ' + JUDUL; k.appendChild(sb);
+    var nr = nilaiRem(d);
+    var nl = document.createElement('div'); nl.className = 'nilai';
+    var an = document.createElement('div'); an.className = 'angka'; an.textContent = nr.angka; nl.appendChild(an);
+    var kt = document.createElement('div'); kt.className = 'ket';
+    kt.textContent = nr.judul + '. ' + nr.baris + '. Batas tuntas tiap submateri: ' + d.batas + '%.';
+    nl.appendChild(kt); k.appendChild(nl);
+    var t = document.createElement('table'); t.className = 'tbl';
+    var th = document.createElement('tr');
+    ['Submateri', 'Tes awal', 'Remedial', 'Rekapan'].forEach(function (x, i) { var c = document.createElement('th'); if (i === 0) c.className = 'nm'; c.textContent = x; th.appendChild(c); });
+    t.appendChild(th);
+    d.subs.forEach(function (s) {
+      var tr = document.createElement('tr');
+      var c0 = document.createElement('td'); c0.className = 'nm'; c0.textContent = s.l; tr.appendChild(c0);
+      var c1 = document.createElement('td'); c1.textContent = fmt(s.pa) + '%';
+      var l1 = document.createElement('span'); l1.className = 'lbl'; l1.textContent = s.b + ' dari ' + s.t + ' benar'; c1.appendChild(l1); tr.appendChild(c1);
+      var c2 = document.createElement('td');
+      if (s.pr !== null && s.pr !== undefined) {
+        c2.textContent = fmt(s.pr) + '%';
+        var l2 = document.createElement('span'); l2.className = 'lbl'; l2.textContent = s.rb + ' dari ' + s.rt + ' benar'; c2.appendChild(l2);
+      }
+      tr.appendChild(c2);
+      var c3 = document.createElement('td'); c3.className = 'rk ' + (lulusSub(s) ? 'hjo' : 'mrh'); c3.textContent = fmt(s.akhir) + '%'; if (s.k === 'N' || s.k === 'O') c3.style.color = '#B26A00';
+      var l3 = document.createElement('span'); l3.className = 'lbl'; l3.textContent = namaStatus(s.k); c3.appendChild(l3); tr.appendChild(c3);
+      t.appendChild(tr);
+    });
+    k.appendChild(t);
+    var cr = catatanRem(d);
+    var c = document.createElement('div'); c.className = cr.baik ? 'catatan baik' : 'catatan'; c.textContent = cr.teks; k.appendChild(c);
+    var u = document.createElement('button'); u.type = 'button'; u.textContent = 'Unduh gambar hasil (PNG)'; u.onclick = unduhGambar; k.appendChild(u);
+    var tb = document.createElement('button'); tb.type = 'button'; tb.className = 'abu'; tb.textContent = 'Kembali'; tb.onclick = function () { a.style.display = 'none'; el('formKartu').style.display = 'block'; el('nisn').value = ''; }; k.appendChild(tb);
+    a.appendChild(k);
+    el('formKartu').style.display = 'none';
+    a.style.display = 'block';
+    window.scrollTo(0, 0);
+  }
   function tampilkan(d) {
     terakhir = d;
+    if (d.remedial) { tampilkanRem(d); return; }
     var g = pisah(d), a = el('hasilArea');
     a.innerHTML = '';
     var k = document.createElement('div'); k.className = 'kartu';
@@ -149,9 +221,11 @@
     if (!kering) { ctx.font = '30px ' + F; ctx.fillStyle = '#64748B'; ctx.fillText('Kelas ' + (d.kelas || '-'), pad, y); }
     y += 40;
     // panel nilai
-    if (!kering) { ctx.fillStyle = '#EEF4FF'; bulat(ctx, pad, y, lebar, 200, 20); ctx.fill(); ctx.fillStyle = '#1F5FBF'; ctx.font = 'bold 120px ' + F; ctx.fillText(d.skor === null ? '-' : String(d.skor), pad + 36, y + 142);
-      ctx.font = 'bold 32px ' + F; ctx.fillStyle = '#1B2433'; ctx.fillText('Nilai pilihan ganda', pad + 330, y + 80);
-      ctx.font = '30px ' + F; ctx.fillStyle = '#475569'; ctx.fillText('Benar ' + d.benar + ' dari ' + d.total + ' soal', pad + 330, y + 126); }
+    var nr = d.remedial ? nilaiRem(d) : { angka: d.skor === null ? '-' : String(d.skor), judul: 'Nilai pilihan ganda', baris: 'Benar ' + d.benar + ' dari ' + d.total + ' soal' };
+    if (!kering) { ctx.fillStyle = '#EEF4FF'; bulat(ctx, pad, y, lebar, 200, 20); ctx.fill(); ctx.fillStyle = '#1F5FBF'; ctx.font = 'bold 120px ' + F; ctx.fillText(nr.angka, pad + 36, y + 142);
+      var geser = nr.angka.length > 3 ? 400 : 330;
+      ctx.font = 'bold 32px ' + F; ctx.fillStyle = '#1B2433'; ctx.fillText(nr.judul, pad + geser, y + 80);
+      ctx.font = (d.remedial ? '26px ' : '30px ') + F; ctx.fillStyle = '#475569'; ctx.fillText(nr.baris, pad + geser, y + 126); }
     y += 200 + 56;
     function seksi(judulSeksi, daftar, warnaJudul, warnaBar) {
       if (daftar.length === 0) return;
@@ -172,14 +246,48 @@
       }
       y += 66;
     }
-    seksi('Perlu dipelajari lagi', g.lemah, '#B42318', '#D92D20');
-    seksi('Sudah dikuasai', g.kuat, '#067647', '#12B76A');
+    function seksiRem() {
+      ctx.font = 'bold 36px ' + F;
+      if (!kering) { ctx.fillStyle = '#1B2433'; ctx.fillText('Tes awal, remedial, dan rekapan', pad, y); }
+      y += 24;
+      var lb = (lebar - 32) / 3;
+      for (var n = 0; n < d.subs.length; n++) {
+        var s = d.subs[n];
+        ctx.font = 'bold 30px ' + F;
+        var bl = bagiBaris(ctx, s.l, lebar);
+        y += 20;
+        for (var q = 0; q < bl.length; q++) { y += 36; if (!kering) { ctx.fillStyle = '#1B2433'; ctx.fillText(bl[q], pad, y); } }
+        y += 16;
+        var lulus = lulusSub(s);
+        var nilaiKotak = [fmt(s.pa) + '%', (s.pr !== null && s.pr !== undefined) ? fmt(s.pr) + '%' : '', fmt(s.akhir) + '%'];
+        var namaKotak = ['Tes awal', 'Remedial', 'Rekapan'];
+        for (var z = 0; z < 3; z++) {
+          var x0 = pad + z * (lb + 16);
+          if (!kering) {
+            ctx.fillStyle = z === 2 ? latarSub(s) : '#F1F5F9'; bulat(ctx, x0, y, lb, 100, 14); ctx.fill();
+            ctx.font = '22px ' + F; ctx.fillStyle = '#64748B'; ctx.fillText(namaKotak[z], x0 + 18, y + 30);
+            ctx.font = 'bold 40px ' + F; ctx.fillStyle = z === 2 ? warnaSub(s) : '#1B2433'; ctx.fillText(nilaiKotak[z], x0 + 18, y + 80);
+          }
+        }
+        y += 100 + 34;
+        if (!kering) { ctx.font = '24px ' + F; ctx.fillStyle = warnaSub(s); ctx.fillText(namaStatus(s.k) + '  |  awal ' + s.b + '/' + s.t + (s.rt ? '  |  remedial ' + s.rb + '/' + s.rt : ''), pad, y); }
+        y += 10;
+      }
+      y += 66;
+    }
+    if (d.remedial) seksiRem();
+    else {
+      seksi('Perlu dipelajari lagi', g.lemah, '#B42318', '#D92D20');
+      seksi('Sudah dikuasai', g.kuat, '#067647', '#12B76A');
+    }
     // catatan
     ctx.font = '28px ' + F;
-    var teksCat = g.lemah.length > 0 ? 'Pelajari kembali submateri berwarna merah. Guru akan memberi tahu jadwal remedial bila diperlukan.' : 'Semua submateri sudah tuntas. Pertahankan!';
+    var cr = d.remedial ? catatanRem(d) : null;
+    var baikCat = cr ? cr.baik : g.lemah.length === 0;
+    var teksCat = cr ? cr.teks : (g.lemah.length > 0 ? 'Pelajari kembali submateri berwarna merah. Guru akan memberi tahu jadwal remedial bila diperlukan.' : 'Semua submateri sudah tuntas. Pertahankan!');
     var bc = bagiBaris(ctx, teksCat, lebar - 48);
     var tc = bc.length * 38 + 40;
-    if (!kering) { ctx.fillStyle = g.lemah.length > 0 ? '#FEF3F2' : '#ECFDF3'; bulat(ctx, pad, y, lebar, tc, 16); ctx.fill(); ctx.fillStyle = g.lemah.length > 0 ? '#7A271A' : '#054F31'; for (var z = 0; z < bc.length; z++) ctx.fillText(bc[z], pad + 24, y + 48 + z * 38); }
+    if (!kering) { ctx.fillStyle = baikCat ? '#ECFDF3' : '#FEF3F2'; bulat(ctx, pad, y, lebar, tc, 16); ctx.fill(); ctx.fillStyle = baikCat ? '#054F31' : '#7A271A'; for (var z = 0; z < bc.length; z++) ctx.fillText(bc[z], pad + 24, y + 48 + z * 38); }
     y += tc + 50;
     if (!kering) { ctx.font = '24px ' + F; ctx.fillStyle = '#94A3B8'; ctx.fillText('Batas tuntas ' + d.batas + '% per submateri | dibuat ' + new Date().toLocaleDateString('id-ID'), pad, y); }
     y += 50;
